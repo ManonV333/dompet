@@ -34,3 +34,12 @@ Autres commandes : `upsert stays '{"name","place","checkin","checkout","total","
 - Cagnotte : quand elle donne ses soldes réels (épargne + compte + billets), recaler `settings.savings.amount` pour que « restent » = ses soldes. Le moteur déduit déjà ce qui est payé d'avance (nuits payées, achats étalés). Si on ajoute après coup une dépense passée déjà prélevée, augmenter `savings.amount` du même montant.
 - `spread` accepte `"week"`, `"month"` ou un nombre de jours (ex. `5` pour répartir un relevé sans dates). Pour des roupies achetées à un change connu, passer `"rate"`.
 - Le moteur de calcul est `js/engine.js`, partagé par le site et le script : toute règle de budget se change là.
+
+## Vie à Bali / Boutique (depuis le 17/12/2026)
+
+- Un seul argent, vu en deux moitiés. Le **budget du mois** (`defaultMonthlyBudget`) = la vie à Bali seulement, logement compris. La catégorie `pro` (Google Ads, stock, outils et abonnements de la boutique) n'y entre plus : elle se suit dans la carte « La boutique » (`boutiqueSummary` dans `js/engine.js`). « Tout ton argent » (cagnotte) compte tout.
+- Google Ads : une ligne **par jour** (`label` "Google Ads", `cat` "pro", montant du jour lu dans Google Ads → Facturation → Activité de facturation). Ne jamais saisir le prélèvement groupé « Google » du relevé bancaire. Taxe France mensuelle : une ligne « Google Ads — taxe France ».
+- Coûts produits : `cat` "pro", `label` commençant par « Stock » (ex. « Stock Ajedrezdemadera »).
+- Ventes Shopify (arrivent sur Revolut) : `upsert income '{"label":"Vente boutique","amount":…,"currency":"EUR","date":"…","boutique":true}'`.
+- Virements de soi à soi entre ses comptes : ne rien saisir.
+- Paiement Gojek / GoPay : regarder l'historique Gojek (GoFood = repas, GoRide/GoCar = transport).

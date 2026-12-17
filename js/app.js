@@ -1,7 +1,7 @@
 // QQ — interface
 import {
   CATS, CAT, DAILY_CATS, DAY_CATS, WEEK_CATS, SUGGESTIONS, DEFAULT_SPLIT, monthSummary, staysCoverage, cashBalance, tripSummary, linesBetween,
-  savingsSummary, parseQuick, guessCat,
+  savingsSummary, boutiqueSummary, parseQuick, guessCat,
   localToday, ymOf, addDays, addMonths, diffDays, monthFirst, weekday, parseAmount, toEUR,
   stayNights, stayNightEUR, groupSum, suggestSplit, spreadDays,
 } from './engine.js';
@@ -191,7 +191,7 @@ function favorites() {
   const from = addDays(today(), -60);
   const m = new Map();
   for (const e of D().expenses) {
-    if (e.date < from || !e.label) continue;
+    if (e.date < from || !e.label || e.cat === 'pro' || e.offBudget) continue;
     const k = `${e.label.toLowerCase()}|${e.cat}`;
     const cur = m.get(k) || { n: 0, e };
     cur.n++; if (e.date >= cur.e.date) cur.e = e; m.set(k, cur);
@@ -306,7 +306,7 @@ function viewToday() {
   </section>` : ''}
 
   <section class="block card">
-    <div class="card-head"><h2 class="h2">${monthName(ms.ym)}</h2><span class="muted small">jour ${diffDays(ms.first, t) + 1} sur ${ms.dim}</span></div>
+    <div class="card-head"><h2 class="h2">🌴 Vie à Bali · ${monthName(ms.ym).toLowerCase()}</h2><span class="muted small">jour ${diffDays(ms.first, t) + 1} sur ${ms.dim}</span></div>
     ${monthBar}
     <dl class="kv">
       <div><dt><i style="background:${catColor('logement')}"></i>Logements</dt><dd>${dual(ms.fixedStays)}</dd></div>
@@ -317,6 +317,8 @@ function viewToday() {
       <div><dt>À ce rythme, fin du mois</dt><dd class="${ms.projected > B ? 'neg' : ''}">${dual(ms.projected)}</dd></div>
     </dl>
   </section>
+
+  ${boutiqueCard(boutiqueSummary(D(), ms.first, t), monthName(ms.ym).toLowerCase())}
 
   ${sv ? savingsCard(sv) : ''}
 
@@ -340,12 +342,33 @@ function walletCard(cash) {
   </section>`;
 }
 
+function boutiqueCard(b, period) {
+  if (!b.spent && !b.sales) return '';
+  return `<section class="block card boutique">
+    <div class="card-head"><h2 class="h2">🏪 La boutique · ${esc(period)} ${info('boutique')}</h2><span class="muted small">${m1(b.adsDaily)} d’Ads / jour</span></div>
+    ${infoText('boutique', 'Le même argent que ta vie à Bali, vu de l’autre côté : ce que la boutique coûte (Ads, stock, outils) face à ce qu’elle rapporte. Ces dépenses ne touchent pas ton budget du jour, mais elles sortent bien de ton argent total. Quand une vente Shopify arrive sur Revolut, ajoute-la en rentrée « Vente boutique ».')}
+    ${stackBar([
+      { value: b.ads, color: 'var(--c-pro)', tip: `Google Ads : ${m1(b.ads)}` },
+      { value: b.stock, color: 'var(--c-shopping)', tip: `Stock : ${m1(b.stock)}` },
+      { value: b.tools, color: 'var(--c-other)', tip: `Outils et abonnements : ${m1(b.tools)}` },
+    ])}
+    <dl class="kv">
+      <div><dt><i style="background:var(--c-pro)"></i>Google Ads</dt><dd>${dual(b.ads)}</dd></div>
+      <div><dt><i style="background:var(--c-shopping)"></i>Stock (coûts produits)</dt><dd>${dual(b.stock)}</dd></div>
+      <div><dt><i style="background:var(--c-other)"></i>Outils et abonnements</dt><dd>${dual(b.tools)}</dd></div>
+      <div><dt><i class="i-inc"></i>Ventes encaissées</dt><dd class="pos">+${m1(b.sales)}</dd></div>
+      <div class="kv-strong"><dt>Solde de la boutique</dt><dd class="${b.net < 0 ? 'neg' : 'pos'}">${b.net < 0 ? '' : '+'}${m1(b.net)}</dd></div>
+    </dl>
+    <div class="row-btns"><button class="btn small" data-act="sale">${icon(I.plus)}Vente boutique</button></div>
+  </section>`;
+}
+
 function savingsCard(sv, { full = false } = {}) {
   const end = sv.endDate;
   const pace = sv.realDaily ? 'à ton rythme actuel' : `à ${fmtEUR(D().settings.defaultMonthlyBudget, { round: true })} par mois`;
   const monthsTxt = m => m >= 1 ? `${nf0.format(Math.floor(m))} mois` : `${Math.round(m * 30)} jours`;
   return `<section class="block card savings">
-    <div class="card-head"><h2 class="h2">${icon(I.jar)} Ta cagnotte</h2><span class="muted small">depuis le ${dayShort(sv.start)}</span></div>
+    <div class="card-head"><h2 class="h2">${icon(I.jar)} Tout ton argent</h2><span class="muted small">vie à Bali + boutique</span></div>
     <div class="sv-row">
       <div><span class="sv-big">${fmtEUR(sv.remaining, { round: true })}</span><span class="muted small">restent sur ${fmtEUR(sv.amount + sv.income, { round: true })}${sv.income > 0 ? `, dont ${fmtEUR(sv.income, { round: true })} rentrés` : ''}</span></div>
       <div class="sv-end">${end ? `<span class="muted small">Elle tient jusqu'en</span><b>${monthYear(end)}</b><span class="muted small">${pace}</span>` : ''}</div>
@@ -370,7 +393,7 @@ function incRow(x) {
   const a = x.currency === 'IDR' ? fmtIDR(x.amount, { exact: true }) : fmtEUR(x.amount);
   return `<li><button class="tx" data-act="income" data-id="${x.id}">
     <span class="badge" style="--c:var(--c-groceries)">${icon(I.up)}</span>
-    <span class="tx-main"><span class="tx-label">${esc(x.label)}</span><span class="tx-meta">${dayShort(x.date)} · ${x.toMonth ? 'ajouté au budget du mois' : 'mis dans la cagnotte'}</span></span>
+    <span class="tx-main"><span class="tx-label">${esc(x.label)}</span><span class="tx-meta">${dayShort(x.date)} · ${x.boutique ? 'vente de la boutique' : x.toMonth ? 'ajouté au budget du mois' : 'mis dans ton argent'}</span></span>
     <span class="tx-amt pos">+${a}</span></button></li>`;
 }
 
@@ -394,7 +417,7 @@ function txRow(e, { withDate = false } = {}) {
 function weekCard(t) {
   const ws = addDays(t, -weekday(t));
   const prevS = addDays(ws, -7);
-  const lines = linesBetween(D(), prevS, addDays(ws, 6)).filter(l => !l.fixed);
+  const lines = linesBetween(D(), prevS, addDays(ws, 6)).filter(l => !l.fixed && !l.off && l.cat !== 'pro');
   const per = d => lines.filter(l => l.date === d).reduce((a, l) => a + l.eur, 0);
   const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(ws, i); return { d, v: per(d), prev: per(addDays(prevS, i)), future: d > t }; });
   const elapsed = days.filter(x => !x.future);
@@ -434,7 +457,7 @@ function viewStats() {
   const tipsTot = byCat.tips || 0;
   const pays = { cash: 0, card: 0 };
   lines.filter(l => !l.fixed).forEach(l => pays[l.pay === 'cash' ? 'cash' : 'card'] += l.eur);
-  const top = D().expenses.filter(e => ymOf(e.date) === ym).sort((a, b) => expEUR(b) - expEUR(a)).slice(0, 5);
+  const top = D().expenses.filter(e => ymOf(e.date) === ym && e.cat !== 'pro' && !e.offBudget).sort((a, b) => expEUR(b) - expEUR(a)).slice(0, 5);
   const wd = Array(7).fill(0), wdn = Array(7).fill(0);
   ms.days.forEach(d => { if (d.date <= t) { wd[weekday(d.date)] += d.spent; wdn[weekday(d.date)]++; } });
   const wdAvg = wd.map((v, i) => wdn[i] ? v / wdn[i] : 0);
@@ -522,16 +545,18 @@ ${CAT[c]?.label} : ${m1(v)}`).join('')}`,
 
   ${ym === ymOf(t) ? weekCard(t) : ''}
 
-  ${sv ? savingsCard(sv, { full: true }) : ''}
-
   <section class="block plain">
-    <div class="card-head"><h2 class="h2">Où part l’argent</h2><span class="muted small">${m1(tot)}</span></div>
+    <div class="card-head"><h2 class="h2">🌴 Où part l’argent de ta vie à Bali</h2><span class="muted small">${m1(tot)}</span></div>
     ${tot > 0 ? `<div class="donut-wrap">
       <div class="donut">${donut({ segs: catRows.map(c => ({ value: c.v, color: catColor(c.id), tip: `${c.label} : ${m1(c.v)} (${Math.round(c.v / tot * 100)} %)` })) })}
         <div class="donut-c"><b>${m1(tot)}</b><span>${m2(tot)}</span></div></div>
       <table class="legend"><tbody>${catRows.map(c => `<tr><td><i style="background:${catColor(c.id)}"></i>${c.label}</td><td>${m1(c.v)}</td><td class="muted">${Math.round(c.v / tot * 100)} %</td></tr>`).join('')}</tbody></table>
     </div>` : `<p class="muted">Aucune dépense ce mois-ci.</p>`}
   </section>
+
+  ${boutiqueCard(boutiqueSummary(D(), ms.first, ms.state === 'current' ? t : ms.last), monthName(ym).toLowerCase())}
+
+  ${sv ? savingsCard(sv, { full: true }) : ''}
 
   <section class="block card">
     <div class="card-head"><h2 class="h2">Enveloppes du mois</h2><span class="muted small">trait = où tu devrais en être</span></div>
@@ -667,7 +692,7 @@ function viewSettings() {
   <div class="page-head"><button class="icon-btn" data-go="${UI.prev}" aria-label="Retour">${icon(I.left)}</button><h1 class="h1">Réglages</h1></div>
   <form class="block card form" id="f-budget">
     <h2 class="h2">Budget</h2>
-    <label>Budget par mois, tout compris<span class="input-suffix"><input name="defaultMonthlyBudget" type="number" inputmode="decimal" min="0" step="10" value="${s.defaultMonthlyBudget}"><em>€</em></span></label>
+    <label>Budget de ta vie à Bali par mois <span class="muted small">(logement compris, hors boutique)</span><span class="input-suffix"><input name="defaultMonthlyBudget" type="number" inputmode="decimal" min="0" step="10" value="${s.defaultMonthlyBudget}"><em>€</em></span></label>
     <label>Budget spécial pour ${monthName(ym).toLowerCase()} <span class="muted small">(vide = budget normal)</span><span class="input-suffix"><input name="thisMonth" type="number" inputmode="decimal" min="0" step="10" value="${s.monthlyBudgets[ym] ?? ''}"><em>€</em></span></label>
     <div class="two"><label>Arrivée à Bali<input name="tripStart" type="date" value="${s.tripStart || ''}"></label><label>Fin <span class="muted small">(si tu sais)</span><input name="tripEnd" type="date" value="${s.tripEnd || ''}"></label></div>
     <label>Je note tout depuis le<input name="trackFrom" type="date" value="${s.trackFrom || ''}"></label>
@@ -1038,15 +1063,16 @@ function openExchange() {
 }
 
 // Rentrée d'argent : vente Vinted, chômage, remboursement…
-function openIncome(id) {
+function openIncome(id, preset = {}) {
   const x = id ? (D().income || []).find(i => i.id === id) : null;
-  const v = x || { label: '', amount: '', currency: 'EUR', date: today(), toMonth: false };
+  const v = x || { label: '', amount: '', currency: 'EUR', date: today(), toMonth: false, boutique: false, ...preset };
   openSheet(`${sheetHead(x ? 'Modifier la rentrée' : 'Rentrée d’argent', !!x)}
   <form id="f-inc" class="form" autocomplete="off">
     <label>Quoi ?<input name="label" placeholder="Vente Vinted, chômage…" value="${esc(v.label)}" autofocus></label>
-    <div class="quick">${['Vente Vinted', 'Chômage', 'Remboursement'].map(l => `<button type="button" class="chip" data-l="${l}">${l}</button>`).join('')}</div>
+    <div class="quick">${['Vente boutique', 'Vente Vinted', 'Remboursement', 'Maman'].map(l => `<button type="button" class="chip" data-l="${l}">${l}</button>`).join('')}</div>
     <div class="amount-box small"><input name="amount" class="amount-in" inputmode="decimal" placeholder="0" value="${v.amount === '' ? '' : v.currency === 'IDR' ? nf0.format(v.amount) : eurIn(v.amount)}" aria-label="Montant"><div class="seg" role="group" aria-label="Devise"><button type="button" data-c="EUR">€</button><button type="button" data-c="IDR">Rp</button></div></div>
     <label>Date<input type="date" name="date" value="${v.date}"></label>
+    <label class="check"><input type="checkbox" name="boutique" ${v.boutique ? 'checked' : ''}> C’est une vente de la boutique (Shopify)</label>
     <label class="check"><input type="checkbox" name="toMonth" ${v.toMonth ? 'checked' : ''}> Je veux pouvoir le dépenser ce mois-ci</label>
     <p class="muted small" id="incHelp"></p>
     <p class="form-err" id="err" role="alert"></p>
@@ -1062,14 +1088,14 @@ function openIncome(id) {
     root.addEventListener('click', ev => {
       const b = ev.target.closest('button'); if (!b) return;
       if (b.dataset.c) { cur = b.dataset.c; sync(); }
-      if (b.dataset.l) { f.label.value = b.dataset.l; f.amount.focus(); }
+      if (b.dataset.l) { f.label.value = b.dataset.l; f.boutique.checked = b.dataset.l === 'Vente boutique'; f.amount.focus(); }
       if (b.dataset.act === 'sheet-del' && x) { remove('income', x.id); closeSheet(); toast('Rentrée supprimée', { label: 'Annuler', fn: () => upsert('income', x) }); }
     });
     f.addEventListener('submit', ev => {
       ev.preventDefault();
       const a = amt(f.amount.value, cur);
       if (!Number.isFinite(a) || a <= 0) return showErr(root, 'Indique un montant.');
-      const saved = upsert('income', { ...(x || {}), label: f.label.value.trim() || 'Rentrée d’argent', amount: a, currency: cur, rate: cur === 'IDR' ? (x?.rate || rate()) : undefined, date: f.date.value || today(), toMonth: f.toMonth.checked });
+      const saved = upsert('income', { ...(x || {}), label: f.label.value.trim() || 'Rentrée d’argent', amount: a, currency: cur, rate: cur === 'IDR' ? (x?.rate || rate()) : undefined, date: f.date.value || today(), toMonth: f.toMonth.checked, boutique: f.boutique.checked });
       closeSheet(); toast(x ? 'Rentrée modifiée' : `Ajouté : +${cur === 'IDR' ? fmtIDR(a, { exact: true }) : fmtEUR(a)}`, x ? null : { label: 'Annuler', fn: () => remove('income', saved.id) });
     });
   });
@@ -1207,6 +1233,7 @@ document.addEventListener('click', ev => {
     case 'recount': return openRecount();
     case 'exchange': return openExchange();
     case 'income': return openIncome(id);
+    case 'sale': return openIncome(null, { label: 'Vente boutique', boutique: true });
     case 'info': UI.info = UI.info === a.dataset.k ? null : a.dataset.k; return render();
     case 'stab': UI.statTab = a.dataset.t; return render();
     case 'cash-stop': if (confirm('Arrêter le suivi des billets ? Tes dépenses ne changent pas.')) setSettings({ cashStart: { date: null, amountIDR: 0, amountEUR: 0 } }); return;

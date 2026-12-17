@@ -203,7 +203,8 @@ export function monthSummary(data, ym, today) {
   // une rentrée marquée « à dépenser ce mois-ci » s'ajoute au budget du mois
   const extra = (data.income || []).filter(x => x.toMonth && x.date >= first && x.date <= last).reduce((a, x) => a + toEUR(x.amount, x.currency, x.currency === 'EUR' ? 1 : (x.rate || s.rate)), 0);
   const B = (prorated ? budgetFor(data, ym) * dim / fullDim : budgetFor(data, ym)) + extra;
-  const lines = linesBetween(data, first, last).filter(l => !l.off);
+  // Le budget du mois = la vie à Bali. La boutique (catégorie « pro » : Ads, stock, outils) se suit à part (boutiqueSummary).
+  const lines = linesBetween(data, first, last).filter(l => !l.off && l.cat !== 'pro');
   const fixedLines = lines.filter(l => l.fixed), varLines = lines.filter(l => !l.fixed);
   const fixed = sum(fixedLines);
   const fixedStays = sum(fixedLines.filter(l => l.kind === 'stay'));
@@ -297,6 +298,22 @@ export function monthSummary(data, ym, today) {
     daysLeft, baseDaily, todayAllowance, remainingToday, tomorrowAllowance,
     avgRecent, avgMonth, projected, idealVarToDate, cats, mealAllowance, meals, days, lines, day,
   };
+}
+
+// ---------- la boutique : une moitié du même argent ----------
+// Dépenses « pro » (Google Ads, stock, outils et abonnements) face aux ventes encaissées (rentrées marquées boutique).
+const isAds = l => /ads|google/i.test(l.label || '');
+const isStock = l => /stock|fournisseur/i.test(l.label || '');
+export function boutiqueSummary(data, from, to) {
+  const s = data.settings;
+  const L = linesBetween(data, from, to).filter(l => !l.off && l.cat === 'pro');
+  const ads = sum(L.filter(isAds));
+  const stock = sum(L.filter(l => !isAds(l) && isStock(l)));
+  const spent = sum(L);
+  const sales = (data.income || []).filter(x => x.boutique && x.date >= from && x.date <= to)
+    .reduce((a, x) => a + toEUR(x.amount, x.currency, x.currency === 'EUR' ? 1 : (x.rate || s.rate)), 0);
+  const days = Math.max(1, diffDays(from, to) + 1);
+  return { from, to, days, ads, stock, tools: spent - ads - stock, spent, sales, net: sales - spent, adsDaily: ads / days };
 }
 
 export function groupSum(lines, key = 'cat') {
@@ -421,7 +438,8 @@ export function savingsSummary(data, today) {
   const remaining = sv.amount + income - spent - paidAhead;
   // rythme réel (≥ 7 jours de données), sinon le budget mensuel
   const budgetDaily = s.defaultMonthlyBudget * 12 / 365;
-  const realDaily = days >= 7 ? spent / days : null;
+  // le rythme ignore les sorties exceptionnelles mises de côté (offBudget : provision, vol payé d'avance…)
+  const realDaily = days >= 7 ? sum(lines.filter(l => !l.off)) / days : null;
   const pace = realDaily || budgetDaily;
   const daysLeft = pace > 0 ? remaining / pace : Infinity;
   const endDate = Number.isFinite(daysLeft) ? addDays(end, Math.floor(daysLeft)) : null;
