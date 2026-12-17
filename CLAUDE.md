@@ -43,3 +43,6 @@ Autres commandes : `upsert stays '{"name","place","checkin","checkout","total","
 - Ventes Shopify (arrivent sur Revolut) : `upsert income '{"label":"Vente boutique","amount":…,"currency":"EUR","date":"…","boutique":true}'`.
 - Virements de soi à soi entre ses comptes : ne rien saisir.
 - Paiement Gojek / GoPay : regarder l'historique Gojek (GoFood = repas, GoRide/GoCar = transport).
+- Budget du jour plafonné : il ne dépasse jamais (reste du mois − parts étalées déjà engagées) ÷ jours restants. Si les enveloppes de la semaine ont débordé, le jour se serre (`day.squeezed`).
+- Dépense exceptionnelle (réparation, santé) : elle reste dans le budget mais s'étale (`spread` en jours, ex. 90) pour se serrer la ceinture sans exploser un seul mois.
+- Versements Shopify : Shopify → Finances → Versements (montant net après frais). Programmés/en attente : saisis à leur date prévue, ils ne comptent qu'à partir de ce jour.

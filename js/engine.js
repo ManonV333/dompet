@@ -262,7 +262,6 @@ export function monthSummary(data, ym, today) {
     };
   }
   const meals = Math.max(1, s.mealsPerDay || 2);
-  const mealAllowance = cats.food.dailyAllowance / meals;
 
   // Le « jour » : seulement le quotidien régulier (repas, courses, transport, pourboires).
   // Massage, shopping, divers se suivent à la semaine et ne font pas exploser la journée.
@@ -272,10 +271,34 @@ export function monthSummary(data, ym, today) {
   const dLines = varLines.filter(inDay);
   const dBefore = sum(dLines.filter(l => l.date < ref));
   const dToday = state === 'current' ? sum(dLines.filter(l => l.date === today)) : 0;
-  const dAllow = daysLeft ? (dayBudget - dBefore) / daysLeft : 0;
+  // Garde-fou : le budget du jour ne dépasse JAMAIS ce que permet le reste du mois, toutes catégories confondues.
+  // Si les enveloppes « semaine » (divers, bien-être…) ont débordé, c'est le jour qui se serre pour tenir la limite.
+  // déjà engagé sur les jours qui viennent : parts d'achats étalés (ordinateur, massage…) datées après aujourd'hui
+  const committedAhead = state === 'current' ? sum(varLines.filter(l => l.date > today)) : 0;
+  const freeLeft = varBudget - spentBefore - committedAhead;
+  const monthLeftPerDay = daysLeft ? Math.max(0, freeLeft / daysLeft) : 0;
+  const dAllowRaw = daysLeft ? (dayBudget - dBefore) / daysLeft : 0;
+  const dAllow = Math.max(0, Math.min(dAllowRaw, monthLeftPerDay));
+  const squeeze = dAllowRaw > 0 ? dAllow / dAllowRaw : 1;
+  for (const c of DAY_CATS) cats[c].dailyAllowance = Math.max(0, cats[c].dailyAllowance * squeeze);
+  // ce qui reste pour les enveloppes de la semaine une fois le quotidien réservé jusqu'à la fin du mois
+  const weekPool = Math.max(0, freeLeft - dAllow * daysLeft);
+  const weekPct = WEEK_CATS.reduce((a, c) => a + (split[c] || 0), 0) || 1;
+  for (const c of WEEK_CATS) {
+    const x = cats[c];
+    if (!x.weekStart || !daysLeft) continue;
+    const weekDaysLeft = diffDays(today, x.weekEnd) + 1;
+    const cap = x.weekSpent - (state === 'current' ? x.today : 0) + weekPool * ((split[c] || 0) / weekPct) * weekDaysLeft / daysLeft;
+    x.weekEnvelope = Math.max(0, Math.min(x.weekEnvelope, cap));
+    x.weekRemaining = x.weekEnvelope - x.weekSpent;
+  }
+  const mealAllowance = cats.food.dailyAllowance / meals;
+  const tmrwRaw = daysLeft > 1 ? (dayBudget - dBefore - dToday) / (daysLeft - 1) : null;
+  const tmrwMonth = daysLeft > 1 ? Math.max(0, (freeLeft - spentToday) / (daysLeft - 1)) : null;
   const day = {
     budget: dayBudget, base: dayBudget / dim, allowance: dAllow, spent: dToday, remaining: dAllow - dToday, spentBefore: dBefore,
-    tomorrow: daysLeft > 1 ? (dayBudget - dBefore - dToday) / (daysLeft - 1) : null,
+    squeezed: squeeze < 0.999, monthLeftPerDay,
+    tomorrow: tmrwRaw == null ? null : Math.max(0, Math.min(tmrwRaw, tmrwMonth)),
     idealToDate: dayBudget / dim * (state === 'current' ? elapsedFull : state === 'past' ? dim : 0),
   };
 

@@ -181,6 +181,7 @@ function heroNote(ms) {
   const t = ms.today, dy = ms.day;
   if (ms.varBudget <= 0) return { cls: 'crit', ico: I.alert, text: `Les logements et charges fixes dépassent déjà le budget du mois.` };
   if (dy.remaining < -0.3 && dy.tomorrow != null) return { cls: 'serious', ico: I.down, text: `Demain sera un peu plus serré pour compenser : ${m1(dy.tomorrow)} au lieu de ${m1(dy.base)}.` };
+  if (dy.squeezed) return { cls: 'warn', ico: I.down, text: `Budget du jour serré pour tenir ${fmtEUR(ms.budget, { round: true })} ce mois-ci : il te reste ${m1(ms.remaining)} pour ${ms.daysLeft} jour${ms.daysLeft > 1 ? 's' : ''}, tout compris. Les enveloppes de la semaine sont vides jusqu’à la fin du mois.` };
   const yest = ms.days.find(d => d.date === addDays(t, -1));
   if (yest && yest.dSpent > yest.dAllowance * 1.05) return { cls: 'warn', ico: I.down, text: `Un peu moins que d'habitude aujourd'hui : hier, ${m1(yest.dSpent)} pour ${m1(yest.dAllowance)} prévus.` };
   if (dy.allowance > dy.base * 1.08) return { cls: 'good', ico: I.up, text: `Un peu plus que d'habitude aujourd'hui : tu as économisé les jours d'avant.` };
