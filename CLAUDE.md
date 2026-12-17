@@ -44,5 +44,5 @@ Autres commandes : `upsert stays '{"name","place","checkin","checkout","total","
 - Virements de soi à soi entre ses comptes : ne rien saisir.
 - Paiement Gojek / GoPay : regarder l'historique Gojek (GoFood = repas, GoRide/GoCar = transport).
 - Budget du jour plafonné : il ne dépasse jamais (reste du mois − parts étalées déjà engagées) ÷ jours restants. Si les enveloppes de la semaine ont débordé, le jour se serre (`day.squeezed`).
-- Dépense exceptionnelle (réparation, santé) : elle reste dans le budget mais s'étale (`spread` en jours, ex. 90) pour se serrer la ceinture sans exploser un seul mois.
+- Dépense exceptionnelle (réparation, santé) : elle reste dans le budget mais s'étale (`spread` en jours, ex. 90) pour se serrer la ceinture sans exploser un seul mois. Ajouter aussi `"imprevu":true` : elle apparaît alors dans « Déjà joué » et pas dans « Ce qui dépend de toi ». Les parts étalées venues d'un mois précédent sont aussi « déjà jouées » automatiquement. Le logement et la boutique (`pro`) ne sont jamais dans « ce qui dépend de toi ».
 - Versements Shopify : Shopify → Finances → Versements (montant net après frais). Programmés/en attente : saisis à leur date prévue, ils ne comptent qu'à partir de ce jour.

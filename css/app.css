@@ -216,6 +216,17 @@ main.enter { animation: enter .3s ease-out; }
 .sb-part:only-child { border-radius: 99px; }
 .sb-var { background: var(--ink-2); }
 .sb-rest { background: transparent; }
+.sb-imp, .kv dt i.i-imp { background: repeating-linear-gradient(135deg, var(--ink-2) 0 3px, transparent 3px 6px); opacity: .7; }
+.part-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.part-row > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.part-row small { color: var(--ink-2); font-size: .8rem; }
+.part-v { text-align: right; align-items: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.part-v .neg { color: var(--serious); } .part-v .pos { color: var(--good); }
+.part-v .muted { font-weight: 400; font-size: .8rem; }
+.part-imp { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--ring-track); font-size: .88rem; }
+.part-imp p { margin: 0 0 6px; }
+.part-imp ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+.part-imp li { display: flex; justify-content: space-between; gap: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .sb-cash { background: var(--c-groceries); }
 .sb-card { background: var(--c-tips); }
 .sb-marker { position: absolute; top: -5px; width: 3px; height: 24px; background: var(--gold); border-radius: 3px; transform: translateX(-50%); box-shadow: 0 0 0 2px var(--card); }

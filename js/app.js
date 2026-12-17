@@ -244,7 +244,8 @@ function viewToday() {
   const monthBar = stackBar([
     { value: ms.fixedStays, color: catColor('logement'), tip: `Logements : ${m1(ms.fixedStays)}` },
     { value: ms.fixedRecurring, color: catColor('pro'), tip: `Charges fixes : ${m1(ms.fixedRecurring)}` },
-    { value: ms.varSpent, cls: 'sb-var', tip: `Quotidien dépensé : ${m1(ms.varSpent)}` },
+    { value: ms.varSpent - ms.parts.imposed.month, cls: 'sb-var', tip: `Ton quotidien : ${m1(ms.varSpent - ms.parts.imposed.month)}` },
+    { value: ms.parts.imposed.month, cls: 'sb-imp', tip: `Déjà joué (ordinateur, restes de novembre) : ${m1(ms.parts.imposed.month)}` },
     { value: Math.max(0, ms.remaining), cls: 'sb-rest', tip: `Reste : ${m1(ms.remaining)}` },
   ], { marker: B > 0 ? Math.min(1, (ms.fixed + ms.idealVarToDate) / Math.max(B, ms.committed)) : null, markerTip: 'Où tu devrais en être aujourd’hui' });
 
@@ -312,7 +313,8 @@ function viewToday() {
     <dl class="kv">
       <div><dt><i style="background:${catColor('logement')}"></i>Logements</dt><dd>${dual(ms.fixedStays)}</dd></div>
       ${ms.fixedRecurring > 0 ? `<div><dt><i style="background:${catColor('pro')}"></i>Charges fixes</dt><dd>${dual(ms.fixedRecurring)}</dd></div>` : ''}
-      <div><dt><i class="i-var"></i>Quotidien dépensé</dt><dd>${dual(ms.varSpent)}</dd></div>
+      <div><dt><i class="i-var"></i>Ton quotidien (ce qui dépend de toi)</dt><dd>${dual(ms.varSpent - ms.parts.imposed.month)}</dd></div>
+      ${ms.parts.imposed.month > 0.005 ? `<div><dt><i class="i-imp"></i>Déjà joué (ordinateur, achats d’avant)</dt><dd>${dual(ms.parts.imposed.month)}</dd></div>` : ''}
       ${ms.extra > 0 ? `<div><dt><i class="i-inc"></i>Rentrées ajoutées au mois</dt><dd class="pos">+${m1(ms.extra)}</dd></div>` : ''}
       <div class="kv-strong"><dt>Reste sur ${fmtEUR(B, { round: true })}${ms.prorated ? ` <button class="tiny-link" data-act="budget-month" title="Budget de ${fmtEUR(ms.fullBudget, { round: true })} ramené aux ${ms.dim} jours suivis ce mois-ci">au prorata</button>` : ''}</dt><dd class="${ms.remaining < 0 ? 'neg' : ''}">${dual(ms.remaining)}</dd></div>
       <div><dt>À ce rythme, fin du mois</dt><dd class="${ms.projected > B ? 'neg' : ''}">${dual(ms.projected)}</dd></div>
@@ -418,7 +420,8 @@ function txRow(e, { withDate = false } = {}) {
 function weekCard(t) {
   const ws = addDays(t, -weekday(t));
   const prevS = addDays(ws, -7);
-  const lines = linesBetween(D(), prevS, addDays(ws, 6)).filter(l => !l.fixed && !l.off && l.cat !== 'pro');
+  // seulement ce qui dépend d'elle : ni logement, ni boutique, ni « déjà joué » (imprévus, parts d'achats d'un mois précédent)
+  const lines = linesBetween(D(), prevS, addDays(ws, 6)).filter(l => !l.fixed && !l.off && l.cat !== 'pro' && l.cat !== 'logement' && !l.imp && !(l.srcDate && l.srcDate.slice(0, 7) < l.date.slice(0, 7)));
   const per = d => lines.filter(l => l.date === d).reduce((a, l) => a + l.eur, 0);
   const days = Array.from({ length: 7 }, (_, i) => { const d = addDays(ws, i); return { d, v: per(d), prev: per(addDays(prevS, i)), future: d > t }; });
   const elapsed = days.filter(x => !x.future);
@@ -428,7 +431,7 @@ function weekCard(t) {
   const max = Math.max(0.01, ...days.map(x => Math.max(x.v, x.prev)));
   const diff = prevTot > 0 ? (cur - prev) / prev : null;
   return `<section class="block plain">
-    <div class="card-head"><h2 class="h2">Ta semaine</h2><span class="muted small">hors logement</span></div>
+    <div class="card-head"><h2 class="h2">Ta semaine</h2><span class="muted small">ce qui dépend de toi</span></div>
     <div class="wk-sum">
       <div><span class="kpi-v">${m1(cur)}</span><span class="muted small">par jour cette semaine · ${m2(cur)}</span></div>
       ${diff != null ? `<div class="wk-diff ${diff > 0.05 ? 'up' : diff < -0.05 ? 'down' : ''}">${icon(diff > 0.05 ? I.up : diff < -0.05 ? I.down : I.check)}<span>${Math.abs(diff) < 0.05 ? 'comme' : `${Math.round(Math.abs(diff) * 100)} % ${diff > 0 ? 'de plus que' : 'de moins que'}`} la semaine dernière (${m1(prev)} par jour)</span></div>` : ''}
@@ -463,7 +466,22 @@ function viewStats() {
   ms.days.forEach(d => { if (d.date <= t) { wd[weekday(d.date)] += d.spent; wdn[weekday(d.date)]++; } });
   const wdAvg = wd.map((v, i) => wdn[i] ? v / wdn[i] : 0);
   const wdMax = Math.max(...wdAvg, 0.01);
-  const perDay = varDaysElapsed ? ms.varSpent / varDaysElapsed : 0;
+  // Ce qui dépend d'elle (hors logement, hors boutique, hors « déjà joué »), au jour d'aujourd'hui
+  const P = ms.parts, el = Math.max(1, P.elapsed);
+  const perDay = varDaysElapsed ? (P.daily.spent + P.choice.spent) / el : 0;
+  const impPerDay = P.imposed.month / ms.dim;
+  const target = Math.max(0, ms.baseDaily - impPerDay);
+  const impItems = Object.entries(P.imposed.items).sort((a, b) => b[1] - a[1]);
+  const impTop = impItems.slice(0, 3), impRest = impItems.slice(3).reduce((a, x) => a + x[1], 0);
+  const prow = (label, sub, v, plan) => `<div class="part-row"><div><b>${label}</b><small>${sub}</small></div><div class="part-v"><b class="${v > plan * 1.03 ? 'neg' : 'pos'}">${m1(v)}<span class="muted"> / jour</span></b><small>prévu ${m1(plan)}</small></div></div>`;
+  const partsCard = !varDaysElapsed ? '' : `<section class="block card">
+    <div class="card-head"><h2 class="h2">Ce qui dépend de toi ${info('parts')}</h2><span class="muted small">${P.elapsed} jour${P.elapsed > 1 ? 's' : ''}</span></div>
+    ${infoText('parts', 'Hors logement et hors boutique (Ads, stock, outils), qui sont suivis à part. Le « prévu » est ta part des 750 € une fois l’ordinateur et les achats d’avant retirés.')}
+    ${prow('Quotidien', 'repas, courses, transport', P.daily.spent / el, target * P.daily.planned / (P.daily.planned + P.choice.planned || 1))}
+    ${prow('Plaisirs et divers', 'sorties, ongles, shopping, divers', P.choice.spent / el, target * P.choice.planned / (P.daily.planned + P.choice.planned || 1))}
+    ${P.imposed.month > 0.005 ? `<div class="part-imp"><p><b>Déjà joué : ${m1(P.imposed.month)} ce mois-ci</b> (${m1(impPerDay)} / jour). Tu ne peux plus rien y changer.</p>
+      <ul>${impTop.map(([k, v]) => `<li><span>${esc(k)}</span><span>${m1(v)}</span></li>`).join('')}${impRest > 0.005 ? `<li><span>petits achats d’avant, étalés</span><span>${m1(impRest)}</span></li>` : ''}</ul></div>` : ''}
+  </section>`;
   const sv = savingsSummary(D(), t);
 
   const bars = dayBars({
@@ -510,9 +528,10 @@ ${CAT[c]?.label} : ${m1(v)}`).join('')}`,
     cal: 'Chaque case est un jour, hors logement. Plus elle est foncée, plus tu as dépensé.',
   }[tab];
   const pct = ms.budget ? Math.round(ms.committed / ms.budget * 100) : 0;
-  const verdict = !varDaysElapsed ? '' : perDay <= ms.baseDaily
-    ? `Prévu : ${m1(ms.baseDaily)}. Tu es en dessous, le mois tient.`
-    : `Prévu : ${m1(ms.baseDaily)}. C’est ${m1(perDay - ms.baseDaily)} de trop par jour.`;
+  const tgtTxt = impPerDay > 0.005 ? `Prévu : ${m1(target)} (${m1(ms.baseDaily)} moins ${m1(impPerDay)} déjà pris par l’ordinateur et les achats d’avant).` : `Prévu : ${m1(target)}.`;
+  const verdict = !varDaysElapsed ? '' : perDay <= target
+    ? `${tgtTxt} Tu es en dessous : ce qui dépend de toi tient.`
+    : `${tgtTxt} C’est ${m1(perDay - target)} de trop par jour.`;
 
   return `
   <div class="month-nav">
@@ -522,9 +541,9 @@ ${CAT[c]?.label} : ${m1(v)}`).join('')}`,
   </div>
 
   <section class="lead-stat">
-    <p class="ls-label">${varDaysElapsed ? 'En moyenne, hors logement, tu dépenses par jour' : 'Ce mois n’a pas encore commencé.'}</p>
+    <p class="ls-label">${varDaysElapsed ? 'Ce qui dépend de toi, en moyenne par jour' : 'Ce mois n’a pas encore commencé.'}</p>
     ${varDaysElapsed ? `<p class="ls-big">${m1(perDay)}</p><p class="ls-alt">${m2(perDay)}</p>
-    <p class="ls-sub ${perDay > ms.baseDaily * 1.03 ? 'warn' : 'ok'}">${verdict}</p>` : ''}
+    <p class="ls-sub ${perDay > target * 1.03 ? 'warn' : 'ok'}">${verdict}</p>` : ''}
     <div class="stat-row">
       <div><span>Tout compris</span><b>${m1(ms.committed)}</b><small>${pct} % de ${fmtEUR(ms.budget, { round: true })}</small></div>
       <div><span>Repas moyen</span><b>${m1(mealAvg)}</b><small>${foodExp.length} repas notés</small></div>
@@ -543,6 +562,8 @@ ${CAT[c]?.label} : ${m1(v)}`).join('')}`,
     ${chartLegend}
     <p class="muted small">${chartNote}</p>
   </section>
+
+  ${partsCard}
 
   ${ym === ymOf(t) ? weekCard(t) : ''}
 
@@ -804,6 +825,7 @@ function openExpense(id, preset = {}) {
         <label>Note<input name="note" placeholder="facultatif" value="${esc(v.note || '')}"></label>
         <div><span class="lbl">Grosse dépense ? La répartir</span>
           <div class="seg spread" role="group" aria-label="Répartir"><button type="button" data-spread="">Non</button><button type="button" data-spread="week">Sur 7 jours</button><button type="button" data-spread="month">Sur 30 jours</button></div></div>
+        <label class="check"><input type="checkbox" name="imprevu" ${v.imprevu ? 'checked' : ''}> Imprévu, impossible à éviter <span class="muted small">(réparation, santé… compte dans le mois, mais pas dans « ce qui dépend de toi »)</span></label>
         <label class="check"><input type="checkbox" name="offBudget" ${v.offBudget ? 'checked' : ''}> Payé d'avance, hors budget du mois <span class="muted small">(vol, assurance… compte seulement dans la cagnotte)</span></label>
       </div>
     </details>
@@ -868,7 +890,7 @@ function openExpense(id, preset = {}) {
       const label = (p.amount !== undefined ? p.label : f.label.value.trim()) || CAT[cat].label;
       const item = {
         ...(e || {}), date: f.date.value || today(), amount, currency: cur, tip: tipV, cat, pay, label,
-        note: f.note.value.trim(), spread: spread || undefined, offBudget: f.offBudget.checked || undefined,
+        note: f.note.value.trim(), spread: spread || undefined, offBudget: f.offBudget.checked || undefined, imprevu: f.imprevu.checked || undefined,
         rate: cur === 'IDR' ? (e && e.currency === 'IDR' && e.rate ? e.rate : rate()) : undefined,
         src: e?.src || 'manual',
       };

@@ -152,7 +152,7 @@ export function linesBetween(data, from, to) {
       const d = n > 1 ? addDays(e.date, i) : e.date;
       if (d < from || d > to) continue;
       // offBudget : payé d'avance (vol, VPN…) → sort de la cagnotte mais pas du budget du mois
-      L.push({ date: d, eur: base, cat: e.cat, kind: e.offBudget ? 'offbudget' : 'expense', fixed: !!e.offBudget, off: !!e.offBudget, pay: e.pay, label: e.label, ref: e.id, spread: n > 1, srcDate: e.date });
+      L.push({ date: d, eur: base, cat: e.cat, kind: e.offBudget ? 'offbudget' : 'expense', fixed: !!e.offBudget, off: !!e.offBudget, pay: e.pay, label: e.label, ref: e.id, spread: n > 1, srcDate: e.date, imp: !!e.imprevu });
       if (tip) L.push({ date: d, eur: tip, cat: 'tips', kind: 'tip', fixed: false, pay: e.pay, label: `Pourboire · ${e.label || ''}`, ref: e.id, spread: n > 1, srcDate: e.date });
     }
   }
@@ -231,19 +231,39 @@ export function monthSummary(data, ym, today) {
     avgRecent = sum(varLines.filter(l => l.date >= from && l.date < ref)) / win;
   }
   const avgMonth = elapsedFull > 0 ? spentBefore / elapsedFull : 0;
+  // Ce qui est déjà joué (imprévus comme l'ordinateur, restes étalés d'un mois précédent) vs ce qui dépend de toi.
+  const isImp = l => l.imp || (l.srcDate && l.srcDate < first);
+  const refEnd = state === 'current' ? today : state === 'past' ? last : null;
+  const toDate = refEnd ? varLines.filter(l => l.date <= refEnd) : [];
+  const elapsedIncl = state === 'current' ? diffDays(first, today) + 1 : state === 'past' ? dim : 0;
+  const ctlLines = varLines.filter(l => !isImp(l));
+  let avgCtl = 0;
+  if (win > 0) { const from = addDays(ref, -win); avgCtl = sum(ctlLines.filter(l => l.date >= from && l.date < ref)) / win; }
+  const impMonth = sum(varLines.filter(isImp));
+  const splitAll = s.split || DEFAULT_SPLIT;
+  const pctOf = list => list.reduce((a, c) => a + (splitAll[c] || 0), 0);
+  const parts = {
+    elapsed: elapsedIncl,
+    daily: { spent: sum(toDate.filter(l => !isImp(l) && DAY_CATS.includes(l.cat))), planned: varBudget * pctOf(DAY_CATS) / 100 / dim },
+    choice: { spent: sum(toDate.filter(l => !isImp(l) && !DAY_CATS.includes(l.cat))), planned: varBudget * pctOf(WEEK_CATS) / 100 / dim },
+    imposed: { spent: sum(toDate.filter(isImp)), month: impMonth, items: groupSum(varLines.filter(isImp), 'label') },
+  };
+  const ctlBefore = sum(ctlLines.filter(l => l.date < ref)), ctlToday = state === 'current' ? sum(ctlLines.filter(l => l.date === today)) : 0;
   const projVar = state === 'past' ? varSpent
     : state === 'future' ? varBudget
-    : spentBefore + Math.max(spentToday, avgRecent || baseDaily) + (avgRecent || baseDaily) * (daysLeft - 1);
+    : impMonth + ctlBefore + Math.max(ctlToday, avgCtl || baseDaily) + (avgCtl || baseDaily) * (daysLeft - 1);
   const projected = fixed + projVar;
   const idealVarToDate = baseDaily * (state === 'current' ? elapsedFull : state === 'past' ? dim : 0);
 
   // Enveloppes par catégorie
   const split = s.split || DEFAULT_SPLIT;
   const cats = {};
+  // Les enveloppes ne portent que sur ce qui dépend d'elle : le « déjà joué » est retiré d'avance du budget.
+  const ctlBudget = Math.max(0, varBudget - impMonth);
   for (const c of CATS) {
-    const cl = varLines.filter(l => l.cat === c.id);
+    const cl = ctlLines.filter(l => l.cat === c.id);
     const pct = split[c.id] || 0;
-    const env = varBudget * pct / 100;
+    const env = ctlBudget * pct / 100;
     const before = sum(cl.filter(l => l.date < ref));
     const todayC = state === 'current' ? sum(cl.filter(l => l.date === today)) : 0;
     const fixedC = sum(fixedLines.filter(l => l.cat === c.id));
@@ -267,8 +287,8 @@ export function monthSummary(data, ym, today) {
   // Massage, shopping, divers se suivent à la semaine et ne font pas exploser la journée.
   const inDay = l => DAY_CATS.includes(l.cat);
   const dayPct = DAY_CATS.reduce((a, c) => a + (split[c] || 0), 0);
-  const dayBudget = varBudget * dayPct / 100;
-  const dLines = varLines.filter(inDay);
+  const dayBudget = ctlBudget * dayPct / 100;
+  const dLines = ctlLines.filter(inDay);
   const dBefore = sum(dLines.filter(l => l.date < ref));
   const dToday = state === 'current' ? sum(dLines.filter(l => l.date === today)) : 0;
   // Garde-fou : le budget du jour ne dépasse JAMAIS ce que permet le reste du mois, toutes catégories confondues.
@@ -319,7 +339,7 @@ export function monthSummary(data, ym, today) {
     ym, first, last, dim, fullDim, prorated, fullBudget: budgetFor(data, ym), extra, state, today, budget: B, fixed, fixedStays, fixedRecurring, varBudget,
     spentBefore, spentToday, varSpent, committed: fixed + varSpent, remaining: B - fixed - varSpent,
     daysLeft, baseDaily, todayAllowance, remainingToday, tomorrowAllowance,
-    avgRecent, avgMonth, projected, idealVarToDate, cats, mealAllowance, meals, days, lines, day,
+    avgRecent, avgCtl, avgMonth, projected, idealVarToDate, parts, cats, mealAllowance, meals, days, lines, day,
   };
 }
 
